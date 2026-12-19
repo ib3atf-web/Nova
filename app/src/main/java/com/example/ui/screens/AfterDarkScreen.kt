@@ -66,7 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.adult_mode.AfterDarkManager
+import com.example.adult_mode.OpenRouterAdultEngine
+import kotlinx.coroutines.launch
 import com.example.domain.AfterDarkDialect
 import com.example.domain.AfterDarkLevel
 import com.example.domain.AfterDarkPersona
@@ -87,6 +92,65 @@ fun AfterDarkScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val accents = LocalNovaAccents.current
+    // إضافة: قفل خصوصية اختياري برقم سري يضبطه المستخدم من بطاقة OpenRouter
+    val pinContext = LocalContext.current
+    var pinUnlocked by remember { mutableStateOf(!OpenRouterAdultEngine.hasPin(pinContext)) }
+    if (!pinUnlocked) {
+        var pinEntry by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf<String?>(null) }
+        CosmicBackground(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back)
+                        )
+                    }
+                    Text("NOVA PRIVATE (+18) — مقفل", fontWeight = FontWeight.Bold)
+                }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("أدخل الرقم السري لفتح الوضع الخاص", fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pinEntry,
+                        onValueChange = { input ->
+                            if (input.length <= 8 && input.all { it.isDigit() }) {
+                                pinEntry = input
+                                pinError = null
+                            }
+                        },
+                        label = { Text("الرقم السري") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (pinError != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(pinError!!, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            if (OpenRouterAdultEngine.checkPin(pinContext, pinEntry)) {
+                                pinUnlocked = true
+                            } else {
+                                pinError = "الرقم السري غير صحيح."
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VelvetCrimson),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) { Text("فتح") }
+                }
+            }
+        }
+        return
+    }
     var birthYearInput by remember { mutableStateOf("") }
     var consentChecked by remember { mutableStateOf(settings.afterDarkEnabled) }
     var verificationError by remember { mutableStateOf<String?>(null) }
@@ -392,7 +456,8 @@ fun AfterDarkScreen(
                         listOf(
                             AfterDarkLevel.ROMANTIC,
                             AfterDarkLevel.BOLD,
-                            AfterDarkLevel.MATURE
+                            AfterDarkLevel.MATURE,
+                            AfterDarkLevel.MAXIMUM
                         ).forEach { level ->
                             val selected = settings.afterDarkLevel == level && settings.afterDarkEnabled
                             Row(
@@ -553,6 +618,9 @@ fun AfterDarkScreen(
                         }
                     }
 
+                    // إضافة: إعداد محرك أقصى درجة عبر OpenRouter (مفتاح داخل التطبيق فقط)
+                    OpenRouterAdultSettingsCard()
+
                     // 5. Proactive teasing & greeting inside After Dark
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -638,6 +706,183 @@ fun AfterDarkScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * إضافة: إعداد محرك «أقصى درجة» عبر OpenRouter.
+ * المفتاح يُدخل ويُحفظ داخل التطبيق فقط، ولا يُرسل لأي جهة غير OpenRouter.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun OpenRouterAdultSettingsCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var keyInput by remember { mutableStateOf(OpenRouterAdultEngine.apiKey(context)) }
+    var selectedModel by remember { mutableStateOf(OpenRouterAdultEngine.model(context)) }
+    var selectedVoice by remember { mutableStateOf(OpenRouterAdultEngine.voicePresetIndex(context)) }
+    var voiceReply by remember { mutableStateOf(OpenRouterAdultEngine.voiceReplyEnabled(context)) }
+    var pinInput by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    GlassCard(
+        accentBorder = VelvetCrimson.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = VelvetCrimson, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("محرك أقصى درجة عبر OpenRouter", fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            "يعمل فقط عند اختيار «المستوى الرابع – أقصى درجة». أدخل مفتاحك هنا داخل التطبيق فقط، ولا تشاركه في أي محادثة. الكلام والصوت الأونلاين يستهلكان رصيد OpenRouter.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = keyInput,
+            onValueChange = { keyInput = it; status = null },
+            label = { Text("مفتاح OpenRouter") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("after_dark_openrouter_key")
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("نموذج الكلام (قوي العربية)", fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OpenRouterAdultEngine.MODELS.forEach { option ->
+                FilterChip(
+                    selected = selectedModel == option.id,
+                    onClick = {
+                        selectedModel = option.id
+                        OpenRouterAdultEngine.saveModel(context, option.id)
+                    },
+                    label = { Text(option.labelAr) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = VelvetCrimson.copy(alpha = 0.25f),
+                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("تركيبة الصوت النسائية الأونلاين", fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(4.dp))
+        OpenRouterAdultEngine.VOICE_PRESETS.forEachIndexed { index, preset ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                RadioButton(
+                    selected = selectedVoice == index,
+                    onClick = {
+                        selectedVoice = index
+                        OpenRouterAdultEngine.saveVoicePreset(context, index)
+                    }
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(preset.nameAr, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        preset.descAr,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        OpenRouterAdultEngine.saveKey(context, keyInput)
+                        busy = true
+                        status = "جارٍ تجربة الصوت…"
+                        scope.launch {
+                            val error = OpenRouterAdultEngine.speak(
+                                context,
+                                "أهلاً يا حبيبي، أنا معاك الليلة ووحشتني أوي.",
+                                preset
+                            )
+                            busy = false
+                            status = error ?: "تمت تجربة صوت «${preset.nameAr}» بنجاح."
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("تجربة") }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("رد صوتي أونلاين في الشات", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "تنطق الردود بصوت التركيبة المختارة، وزر الإيقاف يوقفها فورًا",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = voiceReply,
+                onCheckedChange = {
+                    voiceReply = it
+                    OpenRouterAdultEngine.saveVoiceReplyEnabled(context, it)
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = pinInput,
+            onValueChange = { input ->
+                if (input.length <= 8 && input.all { it.isDigit() }) pinInput = input
+            },
+            label = {
+                Text(
+                    if (OpenRouterAdultEngine.hasPin(context))
+                        "رقم سري جديد للخصوصية (اتركه فارغًا واحفظ للإلغاء)"
+                    else "رقم سري اختياري لقفل هذا الوضع"
+                )
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (status != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(status!!, style = MaterialTheme.typography.bodySmall, color = VelvetCrimson)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+            onClick = {
+                OpenRouterAdultEngine.saveKey(context, keyInput)
+                OpenRouterAdultEngine.saveModel(context, selectedModel)
+                OpenRouterAdultEngine.saveVoicePreset(context, selectedVoice)
+                OpenRouterAdultEngine.setPin(context, pinInput)
+                pinInput = ""
+                busy = true
+                status = "جارٍ اختبار المفتاح والنموذج والصوت…"
+                scope.launch {
+                    val error = OpenRouterAdultEngine.testConnection(context)
+                    busy = false
+                    status = error
+                        ?: "تم الحفظ والاختبار بنجاح. اختر «المستوى الرابع – أقصى درجة» وابدأ الحوار."
+                }
+            },
+            enabled = !busy,
+            colors = ButtonDefaults.buttonColors(containerColor = VelvetCrimson),
+            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("after_dark_openrouter_save")
+        ) {
+            Text("حفظ واختبار الاتصال")
         }
     }
 }

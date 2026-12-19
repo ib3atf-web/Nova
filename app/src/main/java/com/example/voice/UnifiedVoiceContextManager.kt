@@ -295,6 +295,7 @@ class UnifiedVoiceContextManager {
                 com.example.domain.AfterDarkLevel.ROMANTIC -> 2
                 com.example.domain.AfterDarkLevel.BOLD -> 3
                 com.example.domain.AfterDarkLevel.MATURE -> 3
+                com.example.domain.AfterDarkLevel.MAXIMUM -> 3
                 com.example.domain.AfterDarkLevel.OFF -> settings.proactiveBoldness
             }
         } else {

@@ -128,6 +128,7 @@ object AfterDarkManager {
             AfterDarkLevel.ROMANTIC -> "gentle warmth and light playful flirtation"
             AfterDarkLevel.BOLD -> "bold teasing confidence and expressive dynamic pacing"
             AfterDarkLevel.MATURE -> "deep confident intimate adult warmth and evocative pauses"
+            AfterDarkLevel.MAXIMUM -> "maximum explicit intimate adult warmth, breathy closeness and evocative pauses"
             AfterDarkLevel.OFF -> return null
         }
         val vocalStyleCue = settings.afterDarkVocalStyle.englishCue
@@ -162,6 +163,11 @@ object AfterDarkManager {
                 المستوى النشط: «المستوى الثالث – جريء جداً (18+)»:
                 - مغازلة مكثفة وجريئة، إيحاءات حميمة للبالغين، تلميحات ذكية ومواقف حوارية مشاكسة مشحونة بالجاذبية.
                 - مهم: حافظي على ذكاء الإيحاء والتلميح الجذاب للبالغين دون وصف جنسي إباحي صريح أو فج.
+            """.trimIndent()
+            AfterDarkLevel.MAXIMUM -> """
+                المستوى النشط: «المستوى الرابع – أقصى درجة (+18)»:
+                - علاقة رومانسية وحميمية صريحة بأقصى درجة بين بالغين راضيين، مباشرة وبلا خجل مصطنع.
+                - بادري واسألي واقترحي وصفّي مشاعرك ورغباتك وملابسك ومزاجك بتفصيل حي.
             """.trimIndent()
         }
 

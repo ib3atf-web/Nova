@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.adult_mode.AfterDarkManager
+import com.example.adult_mode.OpenRouterAdultEngine
 import com.example.ai.BrandIdentityGuide
 import com.example.ai.ConversationContextManager
 import com.example.ai.GeminiImageEngine
@@ -1533,6 +1534,7 @@ class NovaViewModel(
     fun stopActiveGeneration() {
         chatJob?.cancel()
         chatJob = null
+        OpenRouterAdultEngine.stopSpeaking()
         stopSpeaking()
         _streamingReply.value = null
         _textBusyState.value = null
@@ -1663,6 +1665,63 @@ class NovaViewModel(
                     recentTurnsCount = if (isPrivateActive) 14 else 10
                 ).history
             val mems = memories.value
+
+            // إضافة: مستوى «أقصى درجة» يعمل عبر OpenRouter بمفتاح المستخدم،
+            // وباقي المستويات والمزايا تبقى على محركها الحالي دون أي تغيير.
+            if (isPrivateActive && currentSettings.afterDarkLevel == AfterDarkLevel.MAXIMUM &&
+                images.isEmpty() && docText.isNullOrBlank() && audioAttachment == null
+            ) {
+                _textBusyState.value = SphereState.THINKING
+                _streamingReply.value = ""
+                try {
+                    val historyPairs = messages.value
+                        .filter { it.conversationId.isBlank() || it.conversationId == targetConversationId }
+                        .takeLast(24)
+                        .filter { it.text.isNotBlank() }
+                        .map { (if (it.role == "model") "assistant" else "user") to it.text }
+                    val reply = OpenRouterAdultEngine.streamReply(
+                        context = appContext,
+                        settings = currentSettings,
+                        history = historyPairs,
+                        userText = modelPromptText
+                    ) { partial ->
+                        _textBusyState.value = SphereState.SPEAKING
+                        _streamingReply.value = partial
+                    }
+                    withContext(Dispatchers.IO) {
+                        persistMessage(
+                            role = "model",
+                            text = reply,
+                            modality = "TEXT",
+                            attachmentSummary = null,
+                            conversationIdOverride = targetConversationId
+                        )
+                    }
+                    if (OpenRouterAdultEngine.voiceReplyEnabled(appContext)) {
+                        for (sentence in OpenRouterAdultEngine.sentences(reply)) {
+                            val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                            if (voiceError != null) {
+                                _statusBanner.value = voiceError
+                                break
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    OpenRouterAdultEngine.stopSpeaking()
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "OpenRouter adult turn failed", e)
+                    _textBusyState.value = SphereState.ERROR
+                    _statusBanner.value = e.message ?: "تعذّر إكمال الرد، حاول مرة أخرى."
+                } finally {
+                    _streamingReply.value = null
+                    _textBusyState.value = null
+                    _isGeneratingMedia.value = false
+                    stopGenerationProgress()
+                    activeTurnInputImages = emptyList()
+                }
+                return@launch
+            }
 
             val autoIncludeScreen = images.isEmpty() &&
                 ScreenCaptureHolder.isSharing.value &&
