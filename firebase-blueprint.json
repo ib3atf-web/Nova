@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences, voice/personality/dialect config, role, subscription tier, bonus tokens, data usage telemetry, and After Dark eligibility.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "preferredDialect": {
+          "type": "string",
+          "enum": ["LEBANESE", "MSA", "EGYPTIAN", "GULF", "ENGLISH"]
+        },
+        "selectedVoice": {
+          "type": "string",
+          "enum": ["Sulafat", "Achernar", "Vindemiatrix", "Aoede", "Despina", "Erinome", "Zephyr", "Leda"]
+        },
+        "personalityMode": {
+          "type": "string",
+          "enum": ["ENERGETIC", "BALANCED", "LAZY"]
+        },
+        "proactiveEnabled": { "type": "boolean" },
+        "proactiveFrequency": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"]
+        },
+        "afterDarkEnabled": { "type": "boolean" },
+        "afterDarkLevel": {
+          "type": "string",
+          "enum": ["OFF", "ROMANTIC", "BOLD", "MATURE"]
+        },
+        "ageVerified": { "type": "boolean" },
+        "themePalette": {
+          "type": "string",
+          "enum": ["COSMIC_VIOLET", "MIDNIGHT_CYAN", "ROSE_NEBULA", "OBSIDIAN_GOLD"]
+        },
+        "speechRate": { "type": "number" },
+        "memoryEnabled": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "plan": { "type": "string", "enum": ["FREE", "PRO", "ULTRA"] },
+        "subscriptionStatus": { "type": "string", "enum": ["ACTIVE", "EXPIRED", "SUSPENDED"] },
+        "subscriptionExpiresAtMillis": { "type": "integer" },
+        "bonusTokens": { "type": "integer" },
+        "requestsToday": { "type": "integer" },
+        "requestsDayKey": { "type": "string" },
+        "requestsTotal": { "type": "integer" },
+        "tokensUsedTotal": { "type": "integer" },
+        "imagesGeneratedTotal": { "type": "integer" },
+        "conversationsCount": { "type": "integer" },
+        "messagesCount": { "type": "integer" },
+        "estimatedDataBytes": { "type": "integer" },
+        "suspended": { "type": "boolean" },
+        "lastActiveAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredDialect",
+        "selectedVoice",
+        "personalityMode",
+        "proactiveEnabled",
+        "proactiveFrequency",
+        "afterDarkEnabled",
+        "afterDarkLevel",
+        "ageVerified",
+        "themePalette",
+        "speechRate",
+        "memoryEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global admin-managed configuration for subscription tier limits, support email, and creator branding.",
+      "type": "object",
+      "properties": {
+        "supportEmail": { "type": "string" },
+        "freeDailyQuestions": { "type": "integer" },
+        "freeDailyImages": { "type": "integer" },
+        "freeMonthlyTokens": { "type": "integer" },
+        "freeMaxDataMb": { "type": "integer" },
+        "proDailyQuestions": { "type": "integer" },
+        "proDailyImages": { "type": "integer" },
+        "proMonthlyTokens": { "type": "integer" },
+        "proMaxDataMb": { "type": "integer" },
+        "ultraDailyQuestions": { "type": "integer" },
+        "ultraDailyImages": { "type": "integer" },
+        "ultraMonthlyTokens": { "type": "integer" },
+        "ultraMaxDataMb": { "type": "integer" },
+        "creatorSignature": { "type": "string" },
+        "maintenanceMessage": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "supportEmail",
+        "freeDailyQuestions",
+        "freeDailyImages",
+        "freeMonthlyTokens",
+        "freeMaxDataMb",
+        "proDailyQuestions",
+        "proDailyImages",
+        "proMonthlyTokens",
+        "proMaxDataMb",
+        "ultraDailyQuestions",
+        "ultraDailyImages",
+        "ultraMonthlyTokens",
+        "ultraMaxDataMb",
+        "creatorSignature",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User-submitted support requests, feedback, bug reports, and subscription renewal/upgrade requests.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userDisplayName": { "type": "string" },
+        "userPlan": { "type": "string", "enum": ["FREE", "PRO", "ULTRA"] },
+        "category": { "type": "string", "enum": ["TECH_ISSUE", "SUBSCRIPTION", "SUGGESTION", "FEEDBACK"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "userDisplayName",
+        "userPlan",
+        "category",
+        "subject",
+        "message",
+        "targetEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A persistent voice/text conversation thread with NOVA.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "dialect": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "dialect",
+        "lastMessagePreview",
+        "messageCount",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual message in a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model", "tool"] },
+        "text": { "type": "string" },
+        "modality": { "type": "string", "enum": ["TEXT", "VOICE", "MULTIMODAL", "PROACTIVE"] },
+        "attachmentSummary": { "type": "string" },
+        "sensitive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "conversationId",
+        "role",
+        "text",
+        "modality",
+        "sensitive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Long-term personal memory item remembered for the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["PREFERENCE", "COMMUNICATION", "INTEREST", "PROJECT", "TASK", "FACT", "SUMMARY"]
+        },
+        "content": { "type": "string" },
+        "source": { "type": "string", "enum": ["USER_REQUEST", "SUMMARY"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "content", "source", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "User reminder or scheduled task.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "notes": { "type": "string" },
+        "dueAtMillis": { "type": "integer" },
+        "repeatRule": { "type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"] },
+        "completed": { "type": "boolean" },
+        "calendarSynced": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "dueAtMillis",
+        "repeatRule",
+        "completed",
+        "calendarSynced",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile, subscription tier, role, bonus tokens, and usage metrics"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Conversation threads owned by the user (admin can inspect/delete for moderation)"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's conversation"
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Long-term personal memories owned by the user"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "Reminders and tasks owned by the user"
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration (doc id: platform)"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets, feedback, and subscription upgrade requests"
+    }
+  }
+}

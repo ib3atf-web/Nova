@@ -1,0 +1,471 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             request.auth.token.get('email_verified', false) == true &&
+             request.auth.token.get('email', '') is string &&
+             request.auth.token.get('email', '').lower() in [
+               'ib3atf@gmail.com',
+               'eng.ahmedown11@gmail.com'
+             ];
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidDialect(d) {
+      return d is string && d in ['LEBANESE', 'MSA', 'EGYPTIAN', 'GULF', 'ENGLISH'];
+    }
+
+    function isValidVoice(v) {
+      return v is string && v in ['Sulafat', 'Achernar', 'Vindemiatrix', 'Aoede', 'Despina', 'Erinome', 'Zephyr', 'Leda'];
+    }
+
+    function isValidPersonality(p) {
+      return p is string && p in ['ENERGETIC', 'BALANCED', 'LAZY'];
+    }
+
+    function isValidFrequency(f) {
+      return f is string && f in ['LOW', 'MEDIUM', 'HIGH'];
+    }
+
+    function isValidAfterDarkLevel(l) {
+      return l is string && l in ['OFF', 'ROMANTIC', 'BOLD', 'MATURE'];
+    }
+
+    function isValidThemePalette(t) {
+      return t is string && t in ['COSMIC_VIOLET', 'MIDNIGHT_CYAN', 'ROSE_NEBULA', 'OBSIDIAN_GOLD'];
+    }
+
+    function isValidRole(r) {
+      return r is string && r in ['USER', 'ADMIN'];
+    }
+
+    function isValidPlan(p) {
+      return p is string && p in ['FREE', 'PRO', 'ULTRA'];
+    }
+
+    function isValidSubscriptionStatus(s) {
+      return s is string && s in ['ACTIVE', 'EXPIRED', 'SUSPENDED'];
+    }
+
+    function isValidTicketCategory(c) {
+      return c is string && c in ['TECH_ISSUE', 'SUBSCRIPTION', 'SUGGESTION', 'FEEDBACK'];
+    }
+
+    function isValidTicketStatus(s) {
+      return s is string && s in ['OPEN', 'IN_REVIEW', 'RESOLVED'];
+    }
+
+    function isNonNegInt(v) {
+      return v is int && v >= 0;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             isValidDialect(data.preferredDialect) &&
+             isValidVoice(data.selectedVoice) &&
+             isValidPersonality(data.personalityMode) &&
+             data.proactiveEnabled is bool &&
+             isValidFrequency(data.proactiveFrequency) &&
+             data.afterDarkEnabled is bool &&
+             isValidAfterDarkLevel(data.afterDarkLevel) &&
+             data.ageVerified is bool &&
+             isValidThemePalette(data.themePalette) &&
+             data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+             data.memoryEnabled is bool &&
+             (!('role' in data) || isValidRole(data.role)) &&
+             (!('plan' in data) || isValidPlan(data.plan)) &&
+             (!('subscriptionStatus' in data) || isValidSubscriptionStatus(data.subscriptionStatus)) &&
+             (!('subscriptionExpiresAtMillis' in data) || isNonNegInt(data.subscriptionExpiresAtMillis)) &&
+             (!('bonusTokens' in data) || isNonNegInt(data.bonusTokens)) &&
+             (!('requestsToday' in data) || isNonNegInt(data.requestsToday)) &&
+             (!('requestsDayKey' in data) || (data.requestsDayKey is string && data.requestsDayKey.size() <= 16)) &&
+             (!('requestsTotal' in data) || isNonNegInt(data.requestsTotal)) &&
+             (!('tokensUsedTotal' in data) || isNonNegInt(data.tokensUsedTotal)) &&
+             (!('imagesGeneratedTotal' in data) || isNonNegInt(data.imagesGeneratedTotal)) &&
+             (!('conversationsCount' in data) || isNonNegInt(data.conversationsCount)) &&
+             (!('messagesCount' in data) || isNonNegInt(data.messagesCount)) &&
+             (!('estimatedDataBytes' in data) || isNonNegInt(data.estimatedDataBytes)) &&
+             (!('suspended' in data) || data.suspended is bool) &&
+             (!('lastActiveAtMillis' in data) || isNonNegInt(data.lastActiveAtMillis)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isSafeNonAdminUserCreate(data) {
+      return (!('role' in data) || data.role == 'USER') &&
+             (!('plan' in data) || data.plan == 'FREE') &&
+             (!('subscriptionStatus' in data) || data.subscriptionStatus == 'ACTIVE') &&
+             (!('subscriptionExpiresAtMillis' in data) || data.subscriptionExpiresAtMillis == 0) &&
+             (!('bonusTokens' in data) || data.bonusTokens == 0) &&
+             (!('suspended' in data) || data.suspended == false);
+    }
+
+    function isValidBonusTokenOwnerUpdate() {
+      return !('bonusTokens' in incoming().diff(existing()).affectedKeys()) ||
+             (('bonusTokens' in existing()) &&
+              incoming().bonusTokens is int &&
+              incoming().bonusTokens >= 0 &&
+              incoming().bonusTokens <= existing().bonusTokens);
+    }
+
+    function isValidConversation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isValidDialect(data.dialect) &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 300 &&
+             data.messageCount is int && data.messageCount >= 0 &&
+             data.archived is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+             data.role is string && data.role in ['user', 'model', 'tool'] &&
+             data.text is string && data.text.size() <= 20000 &&
+             data.modality is string && data.modality in ['TEXT', 'VOICE', 'MULTIMODAL', 'PROACTIVE'] &&
+             (!('attachmentSummary' in data) || (data.attachmentSummary is string && data.attachmentSummary.size() <= 500)) &&
+             data.sensitive is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemoryItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.category is string && data.category in ['PREFERENCE', 'COMMUNICATION', 'INTEREST', 'PROJECT', 'TASK', 'FACT', 'SUMMARY'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 1000 &&
+             data.source is string && data.source in ['USER_REQUEST', 'SUMMARY'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReminderItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.dueAtMillis is int && data.dueAtMillis >= 0 &&
+             data.repeatRule is string && data.repeatRule in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.completed is bool &&
+             data.calendarSynced is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 160 &&
+             data.supportEmail.matches('^[^\\s@\\r\\n]+@[^\\s@\\r\\n]+\\.[^\\s@\\r\\n]+$') &&
+             isNonNegInt(data.freeDailyQuestions) && data.freeDailyQuestions <= 10000 &&
+             isNonNegInt(data.freeDailyImages) && data.freeDailyImages <= 1000 &&
+             isNonNegInt(data.freeMonthlyTokens) && data.freeMonthlyTokens <= 10000000 &&
+             isNonNegInt(data.freeMaxDataMb) && data.freeMaxDataMb >= 1 && data.freeMaxDataMb <= 10000 &&
+             isNonNegInt(data.proDailyQuestions) && data.proDailyQuestions <= 100000 &&
+             isNonNegInt(data.proDailyImages) && data.proDailyImages <= 1000 &&
+             isNonNegInt(data.proMonthlyTokens) && data.proMonthlyTokens <= 50000000 &&
+             isNonNegInt(data.proMaxDataMb) && data.proMaxDataMb >= 1 && data.proMaxDataMb <= 100000 &&
+             isNonNegInt(data.ultraDailyQuestions) && data.ultraDailyQuestions <= 1000000 &&
+             isNonNegInt(data.ultraDailyImages) && data.ultraDailyImages <= 10000 &&
+             isNonNegInt(data.ultraMonthlyTokens) && data.ultraMonthlyTokens <= 100000000 &&
+             isNonNegInt(data.ultraMaxDataMb) && data.ultraMaxDataMb >= 1 && data.ultraMaxDataMb <= 100000 &&
+             data.creatorSignature is string && data.creatorSignature.size() >= 1 && data.creatorSignature.size() <= 100 &&
+             (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300)) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 160 &&
+             data.userDisplayName is string && data.userDisplayName.size() >= 1 && data.userDisplayName.size() <= 80 &&
+             isValidPlan(data.userPlan) &&
+             isValidTicketCategory(data.category) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+             data.targetEmail is string && data.targetEmail.size() <= 160 &&
+             isValidTicketStatus(data.status) &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredDialect', 'selectedVoice',
+                         'personalityMode', 'proactiveEnabled', 'proactiveFrequency',
+                         'afterDarkEnabled', 'afterDarkLevel', 'ageVerified',
+                         'themePalette', 'speechRate', 'memoryEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'preferredDialect', 'selectedVoice',
+                         'personalityMode', 'proactiveEnabled', 'proactiveFrequency',
+                         'afterDarkEnabled', 'afterDarkLevel', 'ageVerified',
+                         'themePalette', 'speechRate', 'memoryEnabled',
+                         'role', 'plan', 'subscriptionStatus', 'subscriptionExpiresAtMillis',
+                         'bonusTokens', 'requestsToday', 'requestsDayKey', 'requestsTotal',
+                         'tokensUsedTotal', 'imagesGeneratedTotal', 'conversationsCount',
+                         'messagesCount', 'estimatedDataBytes', 'suspended', 'lastActiveAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) &&
+                       (isBootstrapAdmin() || isSafeNonAdminUserCreate(incoming()));
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isOwner(userId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'email', 'preferredDialect', 'selectedVoice',
+                             'personalityMode', 'proactiveEnabled', 'proactiveFrequency',
+                             'afterDarkEnabled', 'afterDarkLevel', 'ageVerified',
+                             'themePalette', 'speechRate', 'memoryEnabled',
+                             'bonusTokens', 'requestsToday', 'requestsDayKey', 'requestsTotal',
+                             'tokensUsedTotal', 'imagesGeneratedTotal', 'conversationsCount',
+                             'messagesCount', 'estimatedDataBytes', 'lastActiveAtMillis',
+                             'updatedAt'
+                           ]) &&
+                           isValidBonusTokenOwnerUpdate()
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'role', 'plan', 'subscriptionStatus', 'subscriptionExpiresAtMillis',
+                             'bonusTokens', 'requestsToday', 'requestsDayKey', 'suspended',
+                             'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+
+      match /conversations/{conversationId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(conversationId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'dialect', 'lastMessagePreview',
+                           'messageCount', 'archived', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'dialect', 'lastMessagePreview',
+                           'messageCount', 'archived', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidConversation(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         isValidConversation(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'dialect', 'lastMessagePreview', 'messageCount', 'archived', 'updatedAt'
+                         ]);
+
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow get: if (isOwner(userId) || isAdmin()) && isValidId(conversationId) && isValidId(messageId);
+          allow list: if (isOwner(userId) || isAdmin()) && isValidId(conversationId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().conversationId == conversationId &&
+                           incoming().keys().hasAll([
+                             'userId', 'conversationId', 'role', 'text',
+                             'modality', 'sensitive', 'createdAt', 'updatedAt'
+                           ]) &&
+                           incoming().keys().hasOnly([
+                             'userId', 'conversationId', 'role', 'text',
+                             'modality', 'attachmentSummary', 'sensitive', 'createdAt', 'updatedAt'
+                           ]) &&
+                           isValidChatMessage(incoming());
+
+          allow update: if isOwner(userId) &&
+                           isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           isValidChatMessage(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().conversationId == existing().conversationId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'text', 'attachmentSummary', 'updatedAt'
+                           ]);
+
+          allow delete: if (isOwner(userId) || isAdmin()) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      match /memories/{memoryId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(memoryId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(memoryId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'content', 'source', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'content', 'source', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMemoryItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(memoryId) &&
+                         isValidMemoryItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'category', 'content', 'updatedAt'
+                         ]);
+
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(memoryId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(reminderId);
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'dueAtMillis', 'repeatRule',
+                           'completed', 'calendarSynced', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'notes', 'dueAtMillis', 'repeatRule',
+                           'completed', 'calendarSynced', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidReminderItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         isValidReminderItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'notes', 'dueAtMillis', 'repeatRule', 'completed', 'calendarSynced', 'updatedAt'
+                         ]);
+
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(reminderId);
+      }
+    }
+
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'platform';
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               configId == 'platform' &&
+                               incoming().keys().hasAll([
+                                 'supportEmail', 'freeDailyQuestions', 'freeDailyImages',
+                                 'freeMonthlyTokens', 'freeMaxDataMb',
+                                 'proDailyQuestions', 'proDailyImages',
+                                 'proMonthlyTokens', 'proMaxDataMb',
+                                 'ultraDailyQuestions', 'ultraDailyImages',
+                                 'ultraMonthlyTokens', 'ultraMaxDataMb',
+                                 'creatorSignature', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'supportEmail', 'freeDailyQuestions', 'freeDailyImages',
+                                 'freeMonthlyTokens', 'freeMaxDataMb',
+                                 'proDailyQuestions', 'proDailyImages',
+                                 'proMonthlyTokens', 'proMaxDataMb',
+                                 'ultraDailyQuestions', 'ultraDailyImages',
+                                 'ultraMonthlyTokens', 'ultraMaxDataMb',
+                                 'creatorSignature', 'maintenanceMessage', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               isValidPlatformConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       !('adminReply' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'userEmail', 'userDisplayName', 'userPlan',
+                         'category', 'subject', 'message', 'targetEmail',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'userDisplayName', 'userPlan',
+                         'category', 'subject', 'message', 'targetEmail',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSupportTicket(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'adminReply', 'updatedAt'
+                       ]) &&
+                       isValidSupportTicket(incoming());
+
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+  }
+}

@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">NOVA</string>
+    <string name="app_tagline">مساعد ذكاء اصطناعي متكامل</string>
+    <string name="accessibility_service_description">تمكّن NOVA من التحكم بالهاتف نيابةً عنك (الضغط، التمرير، الكتابة، الرجوع، وقراءة الشاشة) بسلاسة بموافقتك.</string>
+    <string name="notification_listener_label">قراءة الإشعارات لـ NOVA</string>
+    <string name="quick_tile_label">تحدث مع NOVA</string>
+    <string name="channel_reminders_name">تذكيرات ومهام NOVA</string>
+    <string name="channel_reminders_desc">إشعارات التذكيرات والمواعيد التي تطلبها من NOVA</string>
+    <string name="channel_services_name">خدمات NOVA النشطة</string>
+    <string name="channel_services_desc">مؤشر واضح عند تشغيل مشاركة الشاشة مع NOVA</string>
+    <string name="cd_nova_orb">كرة NOVA الصوتية التفاعلية</string>
+    <string name="cd_voice_chat">بدء المحادثة الصوتية المباشرة</string>
+    <string name="cd_text_chat">المحادثة النصية</string>
+    <string name="cd_camera">التقاط صورة بالكاميرا</string>
+    <string name="cd_screen_share">مشاركة الشاشة مع NOVA</string>
+    <string name="cd_files">اختيار ملف أو مستند PDF</string>
+    <string name="cd_history">سجل المحادثات والذاكرة</string>
+    <string name="cd_settings">الإعدادات والخصوصية</string>
+    <string name="cd_back">رجوع</string>
+</resources>
