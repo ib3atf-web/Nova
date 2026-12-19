@@ -66,6 +66,7 @@ class HybridVoiceManager(
         fallbackRttMs: Long?
     ) -> Unit,
     private val onRecordSessionSummary: suspend (totalSec: Long, totalCostUsd: Double) -> Unit = { _, _ -> },
+    private val preferStablePipeline: () -> Boolean = { false },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() }
 ) {
@@ -311,6 +312,18 @@ class HybridVoiceManager(
             .takeIf { it.isNotBlank() }
             ?.let { contextManager.buildContextCarryoverPrompt(includeUnacknowledged = false) }
 
+        // عند وجود مفتاح OpenRouter نبدأ مباشرة بالمسار المستقر
+        // (استماع الجهاز + رد + صوت Gemini على OpenRouter) بدل Gemini Live
+        // عبر Firebase الذي ينفصل دون إعدادات Firebase الحقيقية.
+        if (preferStablePipeline()) {
+            val fbRes = activateFallbackLocked(
+                reason = "المحادثة الصوتية تعمل بصوت Gemini عبر OpenRouter",
+                failoverDeltaAlreadyLogged = true
+            )
+            if (fbRes.isSuccess) startCallTimerLoop()
+            return@withLock fbRes
+        }
+
         val primaryRes = primaryEngine.startLiveSession(
             settings = settings,
             memories = memories,
@@ -523,6 +536,7 @@ class HybridVoiceManager(
     }
 
     private fun startBoundedPrimaryRecoveryProbeLoop() {
+        if (preferStablePipeline()) return
         probeJob?.cancel()
         val limits = limitsProvider()
         if (!limits.allowBackgroundPrimaryProbe) return

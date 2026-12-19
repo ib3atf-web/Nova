@@ -471,7 +471,7 @@ fun SettingsScreen(
                         }
                         var voiceTestStatus by remember { mutableStateOf<String?>(null) }
                         Text(
-                            text = "الصوت الأونلاين (OpenRouter)",
+                            text = "صوت Gemini على OpenRouter",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -494,7 +494,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = "تركيبة الصوت",
+                            text = "صوت Gemini",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

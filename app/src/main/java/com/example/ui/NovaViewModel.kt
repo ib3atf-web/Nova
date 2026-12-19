@@ -248,6 +248,7 @@ class NovaViewModel(
                 )
             }
         },
+        preferStablePipeline = { OpenRouterAdultEngine.hasKey(appContext) },
         scope = viewModelScope
     )
 
@@ -1702,7 +1703,7 @@ class NovaViewModel(
                         _speakingMessageId.value = privateVoiceId
                         try {
                             for (sentence in OpenRouterAdultEngine.sentences(reply)) {
-                                val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                                val voiceError = OpenRouterAdultEngine.speak(appContext, sentence, geminiVoice = AfterDarkManager.effectivePrivateVoice(settings.value).voiceId)
                                 if (voiceError != null) {
                                     _statusBanner.value = "الصوت: $voiceError"
                                     break
@@ -1799,7 +1800,7 @@ class NovaViewModel(
                     try {
                         for (sentence in sentenceChannel) {
                             if (sentence.isBlank()) continue
-                            val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                            val voiceError = OpenRouterAdultEngine.speak(appContext, sentence, geminiVoice = AfterDarkManager.effectivePrivateVoice(settings.value).voiceId)
                             if (voiceError != null) {
                                 _statusBanner.value = "الصوت: $voiceError"
                                 break
@@ -2959,7 +2960,8 @@ class NovaViewModel(
             val sampleStart = SystemClock.elapsedRealtime()
             val sampleError = OpenRouterAdultEngine.speak(
                 appContext,
-                "أهلًا بيك، أنا نوفا. ده صوتي الأونلاين، وهنطق ردودي كده على طول."
+                "أهلًا بيك، أنا نوفا. ده صوتي الأونلاين، وهنطق ردودي كده على طول.",
+                geminiVoice = voice.voiceId
             )
             val res: Result<Long> = if (sampleError == null)
                 Result.success(SystemClock.elapsedRealtime() - sampleStart)
@@ -3009,7 +3011,7 @@ class NovaViewModel(
             _speakingMessageId.value = messageId
             try {
                 for (sentence in OpenRouterAdultEngine.sentences(text)) {
-                    val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                    val voiceError = OpenRouterAdultEngine.speak(appContext, sentence, geminiVoice = AfterDarkManager.effectivePrivateVoice(settings.value).voiceId)
                     if (voiceError != null) {
                         _statusBanner.value = "الصوت: $voiceError"
                         break

@@ -44,13 +44,16 @@ object OpenRouterAdultEngine {
         ModelOption("anthracite-org/magnum-v4-72b", "قصصي صريح، عربية متوسطة")
     )
 
+    // أصوات Gemini نفسها على OpenRouter، مطابقة لأصوات التطبيق الأصلية
     val VOICE_PRESETS = listOf(
-        VoicePreset("ناعم دافئ", "الافتراضي — أنعم نطق عربي", "elevenlabs/eleven-multilingual-v2", "matilda", 0.92),
-        VoicePreset("همس حميمي", "بطيء وقريب، للكلام الخاص", "elevenlabs/eleven-v3", "lily", 0.88),
-        VoicePreset("دافئ طبيعي", "صوت ناضج وهادئ", "elevenlabs/eleven-multilingual-v2", "sarah", 0.94),
-        VoicePreset("جريء معبّر", "طاقة ودلع أكثر", "elevenlabs/eleven-v3", "jessica", 0.97),
-        VoicePreset("هادئ رقيق", "ناعم جدًا وبطيء", "elevenlabs/eleven-multilingual-v2", "alice", 0.90),
-        VoicePreset("خفيف سريع", "للمكالمات السريعة", "elevenlabs/eleven-v4-turbo", "bella", 1.00)
+        VoicePreset("حنين Sulafat", "صوت Gemini الأصلي — دافئ وحنون، الافتراضي", "google/gemini-3.8-flash-lite-tts", "Sulafat", 1.0),
+        VoicePreset("سكون Achernar", "صوت Gemini — هادئ وناعم", "google/gemini-3.8-flash-lite-tts", "Achernar", 1.0),
+        VoicePreset("بيان Vindemiatrix", "صوت Gemini — لطيف وواضح", "google/gemini-3.8-flash-lite-tts", "Vindemiatrix", 1.0),
+        VoicePreset("نغم Aoede", "صوت Gemini — حيوي ومرح", "google/gemini-3.8-flash-lite-tts", "Aoede", 1.0),
+        VoicePreset("Despina", "صوت Gemini — ناعم وقريب", "google/gemini-3.8-flash-lite-tts", "Despina", 1.0),
+        VoicePreset("Erinome", "صوت Gemini — واضح وهادئ", "google/gemini-3.8-flash-lite-tts", "Erinome", 1.0),
+        VoicePreset("Zephyr", "صوت Gemini — مشرق وخفيف", "google/gemini-3.8-flash-lite-tts", "Zephyr", 1.0),
+        VoicePreset("Leda", "صوت Gemini — شاب وحيوي", "google/gemini-3.8-flash-lite-tts", "Leda", 1.0)
     )
 
     private fun prefs(context: Context): SharedPreferences =
@@ -290,7 +293,7 @@ object OpenRouterAdultEngine {
     }
 
     /** نطق نص عربي بصوت التركيبة المختارة. يعيد رسالة خطأ عربية أو null. */
-    suspend fun speak(context: Context, text: String, preset: VoicePreset = voicePreset(context)): String? {
+    suspend fun speak(context: Context, text: String, preset: VoicePreset = voicePreset(context), geminiVoice: String? = null): String? {
         // تنظيف خفيف فقط: إبقاء الكلمات الأجنبية/الأرقام في الردود العادية،
         // وحذف الوسوم والماركداون والروابط حتى لا تُنطق.
         val clean = text
@@ -306,14 +309,8 @@ object OpenRouterAdultEngine {
                 val body = JSONObject()
                     .put("model", preset.model)
                     .put("input", clean.take(1500))
-                    .put("voice", preset.voice)
+                    .put("voice", geminiVoice ?: preset.voice)
                     .put("response_format", "mp3")
-                    // اللغة تمرَّر كخيار مزوّد ElevenLabs، لا كحقل علوي
-                    .put("provider", JSONObject().put("options",
-                        JSONObject().put("elevenlabs",
-                            JSONObject().put("language_code", "ar"))))
-                // السرعة مدعومة في Multilingual v2 فقط؛ باقي النماذج ترفضها
-                if (preset.model.contains("multilingual")) body.put("speed", preset.speed)
                 val conn = open("/audio/speech", key, true)
                 speechConn = conn
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }

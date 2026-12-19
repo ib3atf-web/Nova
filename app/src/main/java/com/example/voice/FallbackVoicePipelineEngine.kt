@@ -16,6 +16,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.adult_mode.AfterDarkManager
+import com.example.adult_mode.OpenRouterAdultEngine
 import com.example.ai.GeminiTextEngine
 import com.example.ai.StreamChunkEvent
 import com.example.domain.AfterDarkDialect
@@ -329,6 +330,7 @@ class FallbackVoicePipelineEngine(
         ttsSpeakJob = null
         activeTurnJob?.cancel()
         activeTurnJob = null
+        OpenRouterAdultEngine.stopSpeaking()
         ttsDelegate.stopSpeaking()
         runCatching { androidTts?.stop() }
         _isSpeaking.value = false
@@ -372,21 +374,20 @@ class FallbackVoicePipelineEngine(
             ttsSpeakJob = launch {
                 _isSpeaking.value = true
                 _sphereState.value = SphereState.SPEAKING
-                val ttsRes = ttsDelegate.speakStreamedSentences(
-                    sentences = sentenceChannel.receiveAsFlow(),
-                    voice = voice,
-                    dialect = s.dialect,
-                    personality = s.personality,
-                    speechRate = s.speechRate,
-                    volumeLevel = s.volumeLevel,
-                    afterDarkToneHint = AfterDarkManager.buildVoiceExpressionCue(s)
-                )
-                if (ttsRes.isFailure && fullAssistantText.isNotBlank() && sessionActiveFlag.get()) {
-                    // Only switch to device TTS if Flash-Lite TTS cannot synthesize and notify clearly
-                    val remainder = contextManager.stripAlreadySpokenPrefix(fullAssistantText)
-                    if (remainder.isNotBlank()) {
-                        speakWithSystemTtsSubstitute(remainder, s)
-                    }
+                // صوت Gemini نفسه عبر OpenRouter بنفس المفتاح المحفوظ،
+                // لأن محرك صوت Firebase لا يعمل دون إعداداته الحقيقية.
+                var voiceError: String? = null
+                for (sentence in sentenceChannel) {
+                    if (sentence.isBlank()) continue
+                    voiceError = OpenRouterAdultEngine.speak(
+                        context, sentence, geminiVoice = voice.voiceId
+                    )
+                    if (voiceError != null) break
+                }
+                if (voiceError != null && sessionActiveFlag.get()) {
+                    _events.tryEmit(
+                        LiveTranscriptEvent.Error("الصوت: $voiceError")
+                    )
                 }
                 _isSpeaking.value = false
                 _outgoingAudioLevel.value = 0f
@@ -462,12 +463,14 @@ class FallbackVoicePipelineEngine(
             } catch (e: Exception) {
                 sentenceChannel.close()
                 Log.e(TAG, "Fallback pipeline turn error", e)
+                // خطأ عابر لا ينهي المكالمة: نُعلم المستخدم ونعود للاستماع
                 _events.tryEmit(
-                    LiveTranscriptEvent.SessionDropped(
-                        reason = e.localizedMessage ?: "تعذّر اتصال المسار الاحتياطي.",
-                        isNonTransientConfigError = false
+                    LiveTranscriptEvent.Error(
+                        e.localizedMessage ?: "تعذّر الرد هذه المرة، أنا سامعاك، كرر كلامك."
                     )
                 )
+                _sphereState.value = SphereState.LISTENING
+                scheduleStartListening(delayMs = 300L)
             }
         }
     }
