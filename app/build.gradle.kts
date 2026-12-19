@@ -140,3 +140,16 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Diagnostic: surface build failure as a GitHub Actions annotation
+gradle.buildFinished {
+    failure?.let { f ->
+        var cause: Throwable? = f
+        val messages = mutableListOf<String>()
+        while (cause != null) {
+            cause.message?.let { messages.add(it) }
+            cause = cause.cause
+        }
+        println("::error title=BuildFailure::" + messages.joinToString(" | ").replace("\n", " ").take(900))
+    }
+}
