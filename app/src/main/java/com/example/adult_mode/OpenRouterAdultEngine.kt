@@ -291,7 +291,13 @@ object OpenRouterAdultEngine {
 
     /** نطق نص عربي بصوت التركيبة المختارة. يعيد رسالة خطأ عربية أو null. */
     suspend fun speak(context: Context, text: String, preset: VoicePreset = voicePreset(context)): String? {
-        val clean = cleanArabic(text)
+        // تنظيف خفيف فقط: إبقاء الكلمات الأجنبية/الأرقام في الردود العادية،
+        // وحذف الوسوم والماركداون والروابط حتى لا تُنطق.
+        val clean = text
+            .replace(Regex("\\[[^\\]]{0,40}\\]"), " ")
+            .replace(Regex("https?://\\S+"), " ")
+            .replace(Regex("[#*_>`~]"), "")
+            .replace(Regex("\\s+"), " ").trim()
         if (clean.isBlank()) return null
         val key = apiKey(context)
         if (key.isBlank()) return "أدخل مفتاح OpenRouter داخل التطبيق ليعمل الصوت الأونلاين."
@@ -301,9 +307,13 @@ object OpenRouterAdultEngine {
                     .put("model", preset.model)
                     .put("input", clean.take(1500))
                     .put("voice", preset.voice)
-                    .put("speed", preset.speed)
                     .put("response_format", "mp3")
-                    .put("language", "ar")
+                    // اللغة تمرَّر كخيار مزوّد ElevenLabs، لا كحقل علوي
+                    .put("provider", JSONObject().put("options",
+                        JSONObject().put("elevenlabs",
+                            JSONObject().put("language_code", "ar"))))
+                // السرعة مدعومة في Multilingual v2 فقط؛ باقي النماذج ترفضها
+                if (preset.model.contains("multilingual")) body.put("speed", preset.speed)
                 val conn = open("/audio/speech", key, true)
                 speechConn = conn
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -347,7 +357,7 @@ object OpenRouterAdultEngine {
 
     /** تقسيم الرد إلى جمل قصيرة للنطق المتتابع. */
     fun sentences(text: String): List<String> =
-        cleanArabic(text).split(Regex("(?<=[.!؟…])\\s+"))
+        text.replace(Regex("[#*_>`~]"), "").split(Regex("(?<=[.!؟…])\\s+"))
             .map { it.trim() }.filter { it.isNotBlank() }
             .flatMap { if (it.length <= 160) listOf(it) else it.chunked(160) }
 }

@@ -465,6 +465,80 @@ fun SettingsScreen(
                                 modifier = Modifier.testTag("settings_openrouter_key_clear")
                             ) { Text("حذف") }
                         }
+                        // الرد الصوتي الأونلاين عبر OpenRouter بنفس المفتاح
+                        var selectedVoicePreset by remember {
+                            mutableStateOf(OpenRouterAdultEngine.voicePresetIndex(context))
+                        }
+                        var voiceTestStatus by remember { mutableStateOf<String?>(null) }
+                        Text(
+                            text = "الصوت الأونلاين (OpenRouter)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "نطق الردود تلقائيًا في الشات العادي والخاص",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = settings.autoVoiceReply,
+                                onCheckedChange = { v ->
+                                    viewModel.updateSettings { it.copy(autoVoiceReply = v) }
+                                    OpenRouterAdultEngine.saveVoiceReplyEnabled(context, v)
+                                }
+                            )
+                        }
+                        Text(
+                            text = "تركيبة الصوت",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OpenRouterAdultEngine.VOICE_PRESETS.forEachIndexed { index, preset ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedVoicePreset == index,
+                                    onClick = {
+                                        selectedVoicePreset = index
+                                        OpenRouterAdultEngine.saveVoicePreset(context, index)
+                                    }
+                                )
+                                Text(
+                                    text = "${preset.nameAr} — ${preset.descAr}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                voiceTestStatus = "جارٍ تجربة الصوت..."
+                                scope.launch {
+                                    val error = OpenRouterAdultEngine.speak(
+                                        context,
+                                        "أهلًا بيك، أنا نوفا. ده صوتي الأونلاين، وهنطق ردودي كده على طول."
+                                    )
+                                    voiceTestStatus = error?.let { "الصوت: $it" }
+                                        ?: "الصوت يعمل ✅"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("settings_voice_test")
+                        ) { Text("تجربة الصوت") }
+                        if (voiceTestStatus != null) {
+                            Text(
+                                text = voiceTestStatus.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             text = "الشات العادي والمهام النصية والبحث والتفريغ ووضع أقصى درجة والصوت الأونلاين كلها بهذا المفتاح. المكالمة الصوتية الحية وتوليد الصور ما زالا على Firebase كما هما ويحتاجان إعداداته الحقيقية.",
                             style = MaterialTheme.typography.bodySmall,

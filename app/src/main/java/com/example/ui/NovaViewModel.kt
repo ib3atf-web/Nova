@@ -1698,11 +1698,19 @@ class NovaViewModel(
                         )
                     }
                     if (OpenRouterAdultEngine.voiceReplyEnabled(appContext)) {
-                        for (sentence in OpenRouterAdultEngine.sentences(reply)) {
-                            val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
-                            if (voiceError != null) {
-                                _statusBanner.value = voiceError
-                                break
+                        val privateVoiceId = "private_${System.currentTimeMillis()}"
+                        _speakingMessageId.value = privateVoiceId
+                        try {
+                            for (sentence in OpenRouterAdultEngine.sentences(reply)) {
+                                val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                                if (voiceError != null) {
+                                    _statusBanner.value = "الصوت: $voiceError"
+                                    break
+                                }
+                            }
+                        } finally {
+                            if (_speakingMessageId.value == privateVoiceId) {
+                                _speakingMessageId.value = null
                             }
                         }
                     }
@@ -1786,32 +1794,24 @@ class NovaViewModel(
                 _speakingMessageId.value = streamVoiceId
                 speechJob?.cancel()
                 speechJob = viewModelScope.launch {
-                    voiceEngine.speakStreamedSentences(
-                        sentences = sentenceChannel.receiveAsFlow(),
-                        voice = AfterDarkManager.effectivePrivateVoice(currentSettings),
-                        dialect = currentSettings.dialect,
-                        personality = currentSettings.personality,
-                        speechRate = currentSettings.speechRate,
-                        volumeLevel = currentSettings.volumeLevel,
-                        afterDarkToneHint = AfterDarkManager.buildVoiceExpressionCue(currentSettings),
-                        onPlaybackTimings = { timings ->
-                            val audioStartRel = (timings.firstAudioStartElapsedMs - turnStartElapsedMs).coerceAtLeast(0L)
-                            val audioCompleteRel = (timings.audioCompleteElapsedMs - turnStartElapsedMs).coerceAtLeast(0L)
-                            _voiceMetrics.value = _voiceMetrics.value.copy(
-                                lastAudioStartMs = audioStartRel,
-                                lastAudioCompleteMs = audioCompleteRel,
-                                firstResponseLatencyMs = audioStartRel
-                            )
-                            Log.i(
-                                "NovaPerf",
-                                "Turn timings -> model=$measuredModelName fallback=$measuredFallback " +
-                                    "TTFT=${measuredFirstTextMs}ms textDone=${measuredTextCompleteMs}ms " +
-                                    "audioStart=${audioStartRel}ms audioDone=${audioCompleteRel}ms"
-                            )
+                    // الصوت الأونلاين عبر OpenRouter بنفس المفتاح المحفوظ،
+                    // لأن محرك صوت Gemini/Firebase لا يعمل دون إعدادات Firebase.
+                    try {
+                        for (sentence in sentenceChannel) {
+                            if (sentence.isBlank()) continue
+                            val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                            if (voiceError != null) {
+                                _statusBanner.value = "الصوت: $voiceError"
+                                break
+                            }
                         }
-                    )
-                    if (_speakingMessageId.value == streamVoiceId) {
-                        _speakingMessageId.value = null
+                    } catch (e: CancellationException) {
+                        OpenRouterAdultEngine.stopSpeaking()
+                        throw e
+                    } finally {
+                        if (_speakingMessageId.value == streamVoiceId) {
+                            _speakingMessageId.value = null
+                        }
                     }
                 }
             }
@@ -2956,13 +2956,14 @@ class NovaViewModel(
         viewModelScope.launch {
             _testingVoiceId.value = voice.voiceId
             val s = settings.value
-            val res = voiceEngine.playVoiceSample(
-                voice = voice,
-                dialect = s.dialect,
-                personality = s.personality,
-                speechRate = s.speechRate,
-                volumeLevel = s.volumeLevel
+            val sampleStart = SystemClock.elapsedRealtime()
+            val sampleError = OpenRouterAdultEngine.speak(
+                appContext,
+                "أهلًا بيك، أنا نوفا. ده صوتي الأونلاين، وهنطق ردودي كده على طول."
             )
+            val res: Result<Long> = if (sampleError == null)
+                Result.success(SystemClock.elapsedRealtime() - sampleStart)
+            else Result.failure(IllegalStateException(sampleError))
             _testingVoiceId.value = null
             if (res.isSuccess) {
                 val latency = res.getOrThrow()
@@ -3006,22 +3007,21 @@ class NovaViewModel(
                 return@launch
             }
             _speakingMessageId.value = messageId
-            val s = settings.value
-            val res = voiceEngine.speakText(
-                text = text,
-                voice = AfterDarkManager.effectivePrivateVoice(s),
-                dialect = s.dialect,
-                personality = s.personality,
-                speechRate = s.speechRate,
-                volumeLevel = s.volumeLevel,
-                afterDarkToneHint = AfterDarkManager.buildVoiceExpressionCue(s)
-            )
-            if (_speakingMessageId.value == messageId) {
-                _speakingMessageId.value = null
-            }
-            if (res.isFailure) {
-                _statusBanner.value = res.exceptionOrNull()?.localizedMessage
-                    ?: "تعذّر تشغيل الصوت لهذه الرسالة."
+            try {
+                for (sentence in OpenRouterAdultEngine.sentences(text)) {
+                    val voiceError = OpenRouterAdultEngine.speak(appContext, sentence)
+                    if (voiceError != null) {
+                        _statusBanner.value = "الصوت: $voiceError"
+                        break
+                    }
+                }
+            } catch (e: CancellationException) {
+                OpenRouterAdultEngine.stopSpeaking()
+                throw e
+            } finally {
+                if (_speakingMessageId.value == messageId) {
+                    _speakingMessageId.value = null
+                }
             }
         }
     }
@@ -3029,6 +3029,7 @@ class NovaViewModel(
     fun stopSpeaking() {
         speechJob?.cancel()
         speechJob = null
+        OpenRouterAdultEngine.stopSpeaking()
         voiceEngine.stopSpeaking()
         _speakingMessageId.value = null
     }
