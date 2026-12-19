@@ -152,7 +152,7 @@ class NovaViewModel(
 ) : ViewModel() {
 
     private val memoryRepository = MemoryRepository(dao, firestore, userId, isCloudAuthenticated)
-    private val textEngine = GeminiTextEngine()
+    private val textEngine = GeminiTextEngine(appContext)
     private val imageEngine = GeminiImageEngine()
     private val webSearchService = WebSearchService()
     private val voiceNoteRecorder = VoiceNoteRecorder()

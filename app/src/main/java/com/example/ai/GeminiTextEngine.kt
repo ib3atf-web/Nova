@@ -20,6 +20,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.TextPart
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.Tool
@@ -100,8 +101,11 @@ data class GroundedResearchOutcome(
 )
 
 class GeminiTextEngine(
+    private val appContext: android.content.Context? = null,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
+    private fun directContext(): android.content.Context? =
+        appContext?.takeIf { GeminiDirectEngine.hasKey(it) }
 
     val novaFunctionDeclarations: List<FunctionDeclaration> = listOf(
         FunctionDeclaration(
@@ -367,6 +371,77 @@ class GeminiTextEngine(
             else -> 0.65f
         }
 
+        // إضافة: عند إدخال مفتاح Gemini داخل التطبيق يعمل الشات العادي عبر
+        // واجهة Gemini الرسمية مباشرة (بدون اعتماد على إعدادات Firebase)،
+        // وبدون مفتاح يبقى المسار الحالي كما هو.
+        val directCtx = directContext()
+        if (directCtx != null) {
+            val historyPairs = history.mapNotNull { c ->
+                val text = c.parts.filterIsInstance<TextPart>().joinToString("") { it.text }
+                if (text.isBlank()) null else (c.role ?: "user") to text
+            }
+            val combinedText = buildString {
+                if (!extraDocumentContext.isNullOrBlank()) {
+                    append("محتوى الملف/المستند المرفق:\n")
+                    append(extraDocumentContext.take(10_000))
+                    append("\n\n")
+                }
+                append(userText)
+            }
+            var firstEmitted = false
+            val partialChannel = kotlinx.coroutines.channels.Channel<Result<String>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val directJob = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch {
+                try {
+                    val reply = GeminiDirectEngine.streamReply(
+                        context = directCtx,
+                        systemPrompt = systemPrompt,
+                        history = historyPairs,
+                        userText = combinedText,
+                        images = images,
+                        audio = audioAttachment,
+                        maxTokens = maxTokens,
+                        temperature = temp
+                    ) { partial -> partialChannel.trySend(Result.success(partial)) }
+                    partialChannel.trySend(Result.success(reply))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    partialChannel.trySend(Result.failure(e))
+                } finally {
+                    partialChannel.close()
+                }
+            }
+            var finalReply = ""
+            try {
+                for (result in partialChannel) {
+                    val partial = result.getOrThrow()
+                    finalReply = partial
+                    if (!firstEmitted) {
+                        firstEmitted = true
+                        emit(
+                            StreamChunkEvent.FirstToken(
+                                elapsedMs = (clockMs() - requestStartMs).coerceAtLeast(0L),
+                                modelName = GeminiDirectEngine.MODEL,
+                                fallbackTriggered = false
+                            )
+                        )
+                    }
+                    emit(StreamChunkEvent.TextDelta(partial))
+                }
+            } finally {
+                directJob.cancel()
+            }
+            emit(
+                StreamChunkEvent.Completed(
+                    fullText = finalReply,
+                    textCompleteMs = (clockMs() - requestStartMs).coerceAtLeast(0L),
+                    modelName = GeminiDirectEngine.MODEL,
+                    fallbackTriggered = false
+                )
+            )
+            return@flow
+        }
+
         val taskType = NovaModelRouter.resolveTaskType(
             aiMode = aiMode,
             hasImagesOrVideo = images.isNotEmpty() || audioAttachment != null,
@@ -568,6 +643,18 @@ class GeminiTextEngine(
         audioBytes: ByteArray,
         mimeType: String = "audio/mp4"
     ): Result<String> {
+        directContext()?.let { ctx ->
+            return try {
+                val text = GeminiDirectEngine.generate(
+                    ctx, null,
+                    "Transcribe this voice recording verbatim in its spoken language (Arabic, English, or mixed) with proper punctuation. Output ONLY the clean transcription text with no commentary or quotes.",
+                    audio = audioBytes to mimeType, maxTokens = 1024, temperature = 0.1f
+                )
+                if (text.isBlank()) Result.failure(IllegalStateException("لم يُسمع كلام واضح في التسجيل الصوتي."))
+                else Result.success(text.trim())
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Result.failure(e) }
+        }
         return try {
             val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
                 modelName = PRIMARY_MODEL,
@@ -613,6 +700,9 @@ class GeminiTextEngine(
         val primary = getOrBuildModel(PRIMARY_MODEL, systemPrompt, toolMode = ActiveToolMode.NONE, maxTokens = 256, temperatureValue = temp)
         val fallback = getOrBuildModel(FALLBACK_MODEL, systemPrompt, toolMode = ActiveToolMode.NONE, maxTokens = 256, temperatureValue = temp)
         val prompt = NovaPersonaEngine.buildProactivePrompt(settings, memories)
+        directContext()?.let { ctx ->
+            return GeminiDirectEngine.generate(ctx, systemPrompt, prompt, maxTokens = 256, temperature = temp)
+        }
 
         return runWithFallback(primary, fallback) { model ->
             val sb = StringBuilder()
@@ -626,6 +716,10 @@ class GeminiTextEngine(
 
     suspend fun generateQuickDiagnosticPing(): Pair<Boolean, Long> {
         val start = clockMs()
+        directContext()?.let { ctx ->
+            val text = GeminiDirectEngine.generate(ctx, null, "Reply with only: NOVA OK", maxTokens = 32, temperature = 0f)
+            return text.isNotBlank() to (clockMs() - start).coerceAtLeast(0L)
+        }
         val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = generationConfig {
@@ -653,6 +747,14 @@ class GeminiTextEngine(
             أنت باحث ذكي ومحلل معلومات دقيق داخل منصة NOVA AI.
             استخدم أداة البحث الحية في Google لإعطاء إجابة حديثة موثقة بالمصادر، ومنسقة بوضوح بالعربية مع عناوين منظمة وجداول مقارنة بصيغة Markdown عند المفاضلة أو الأرقام.
         """.trimIndent()
+        directContext()?.let { ctx ->
+            return try {
+                val text = GeminiDirectEngine.generate(ctx, sys, prompt, maxTokens = 4096, temperature = 0.4f)
+                if (text.isBlank()) Result.failure(IllegalStateException("لم يُرجع البحث نتيجة نصية."))
+                else Result.success(GroundedResearchOutcome(text.trim(), emptyList(), GeminiDirectEngine.MODEL))
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Result.failure(e) }
+        }
         val primary = getOrBuildModel(
             modelName = route.primaryModelId,
             systemPrompt = sys,
@@ -736,6 +838,18 @@ class GeminiTextEngine(
             maxTokens = 6144,
             temperatureValue = 0.4f
         )
+        directContext()?.let { ctx ->
+            return try {
+                val text = GeminiDirectEngine.generate(
+                    ctx, systemInstruction, prompt,
+                    images = images.take(6), audio = videoAttachment,
+                    maxTokens = 6144, temperature = 0.4f
+                )
+                if (text.isBlank()) Result.failure(IllegalStateException("لم يولّد النموذج مخرجات نصية لهذه المهمة."))
+                else Result.success(text.trim() to GeminiDirectEngine.MODEL)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Result.failure(e) }
+        }
         val userContent = content("user") {
             images.take(6).forEach { image(it) }
             if (videoAttachment != null) {

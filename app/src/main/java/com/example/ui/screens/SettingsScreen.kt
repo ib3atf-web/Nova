@@ -82,6 +82,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +94,7 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ai.GeminiDirectEngine
 import com.example.data.AuthController
 import com.example.device_actions.AccessibilityBridge
 import com.example.domain.Dialect
@@ -367,6 +370,74 @@ fun SettingsScreen(
                                     .testTag("settings_quick_control_toggle")
                             )
                         }
+                    }
+                }
+
+
+                // إضافة: مفتاح Gemini للوضع العادي (يُحفظ داخل التطبيق فقط)
+                SectionHeaderLabel(title = "مفتاح Gemini API")
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    elevated = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    var geminiKeyInput by remember { mutableStateOf(GeminiDirectEngine.apiKey(context)) }
+                    var geminiKeyStatus by remember {
+                        mutableStateOf(
+                            if (GeminiDirectEngine.hasKey(context)) "المفتاح محفوظ داخل التطبيق. الشات العادي يعمل عبر Gemini مباشرة."
+                            else "بدون مفتاح سيظهر «مفتاح API غير صالح» في الوضع العادي. الصق مفتاح Gemini هنا واحفظه."
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "مفتاح Gemini API للوضع العادي",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "يُحفظ على جهازك داخل التطبيق فقط، ولا يُرسل إلا إلى Google عند استخدام Gemini. لا تشاركه مع أي شخص.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = geminiKeyInput,
+                            onValueChange = { geminiKeyInput = it },
+                            label = { Text("مفتاح Gemini API") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth().testTag("settings_gemini_key")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    GeminiDirectEngine.saveKey(context, geminiKeyInput)
+                                    geminiKeyStatus = "جارٍ اختبار المفتاح..."
+                                    scope.launch {
+                                        val error = GeminiDirectEngine.testKey(context)
+                                        geminiKeyStatus = error
+                                            ?: "المفتاح صالح ✅ الشات العادي سيعمل عبر Gemini مباشرة."
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).testTag("settings_gemini_key_save")
+                            ) { Text("حفظ واختبار") }
+                            TextButton(
+                                onClick = {
+                                    GeminiDirectEngine.clearKey(context)
+                                    geminiKeyInput = ""
+                                    geminiKeyStatus = "تم حذف المفتاح من التطبيق."
+                                },
+                                modifier = Modifier.testTag("settings_gemini_key_clear")
+                            ) { Text("حذف") }
+                        }
+                        Text(
+                            text = geminiKeyStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
