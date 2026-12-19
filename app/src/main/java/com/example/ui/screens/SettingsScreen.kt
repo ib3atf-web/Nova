@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -94,7 +95,8 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.ai.GeminiDirectEngine
+import com.example.adult_mode.OpenRouterAdultEngine
+import com.example.ai.OpenRouterEngine
 import com.example.data.AuthController
 import com.example.device_actions.AccessibilityBridge
 import com.example.domain.Dialect
@@ -374,67 +376,102 @@ fun SettingsScreen(
                 }
 
 
-                // إضافة: مفتاح Gemini للوضع العادي (يُحفظ داخل التطبيق فقط)
-                SectionHeaderLabel(title = "مفتاح Gemini API")
+                // مفتاح OpenRouter واحد لكل التطبيق، محفوظ حفظًا دائمًا محليًا
+                SectionHeaderLabel(title = "مفتاح OpenRouter")
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(24.dp),
                     elevated = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    var geminiKeyInput by remember { mutableStateOf(GeminiDirectEngine.apiKey(context)) }
-                    var geminiKeyStatus by remember {
+                    var openRouterKeyInput by remember { mutableStateOf("") }
+                    var openRouterKeyStatus by remember {
                         mutableStateOf(
-                            if (GeminiDirectEngine.hasKey(context)) "المفتاح محفوظ داخل التطبيق. الشات العادي يعمل عبر Gemini مباشرة."
-                            else "بدون مفتاح سيظهر «مفتاح API غير صالح» في الوضع العادي. الصق مفتاح Gemini هنا واحفظه."
+                            if (OpenRouterEngine.hasKey(context))
+                                "المفتاح محفوظ على جهازك (${OpenRouterEngine.maskedKey(context)}). التطبيق كله يعمل به، ولا تحتاج إدخاله كل مرة."
+                            else "الصق مفتاح OpenRouter مرة واحدة هنا، وسيُحفظ على جهازك ويعمل به التطبيق كله."
                         )
                     }
+                    var selectedOpenRouterModel by remember { mutableStateOf(OpenRouterEngine.model(context)) }
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "مفتاح Gemini API للوضع العادي",
+                            text = "مفتاح OpenRouter لكل التطبيق",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "يُحفظ على جهازك داخل التطبيق فقط، ولا يُرسل إلا إلى Google عند استخدام Gemini. لا تشاركه مع أي شخص.",
+                            text = "يُحفظ حفظًا دائمًا على جهازك داخل التطبيق، ويبقى بعد إغلاق التطبيق وتحديثه، ويظهر مقنّعًا. لا يتغير ولا يُحذف إلا إذا طلبت ذلك هنا. لا تشاركه مع أي شخص.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
-                            value = geminiKeyInput,
-                            onValueChange = { geminiKeyInput = it },
-                            label = { Text("مفتاح Gemini API") },
+                            value = openRouterKeyInput,
+                            onValueChange = { openRouterKeyInput = it },
+                            label = { Text(if (OpenRouterEngine.hasKey(context)) "مفتاح جديد (اتركه فارغًا للإبقاء على المحفوظ)" else "مفتاح OpenRouter") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().testTag("settings_gemini_key")
+                            modifier = Modifier.fillMaxWidth().testTag("settings_openrouter_key")
                         )
+                        Text(
+                            text = "نموذج الكلام",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OpenRouterAdultEngine.MODELS.forEach { option ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedOpenRouterModel == option.id,
+                                    onClick = {
+                                        selectedOpenRouterModel = option.id
+                                        OpenRouterEngine.saveModel(context, option.id)
+                                    }
+                                )
+                                Text(
+                                    text = option.labelAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = {
-                                    GeminiDirectEngine.saveKey(context, geminiKeyInput)
-                                    geminiKeyStatus = "جارٍ اختبار المفتاح..."
+                                    if (openRouterKeyInput.isNotBlank()) {
+                                        OpenRouterEngine.saveKey(context, openRouterKeyInput)
+                                        openRouterKeyInput = ""
+                                    }
+                                    openRouterKeyStatus = "جارٍ اختبار المفتاح..."
                                     scope.launch {
-                                        val error = GeminiDirectEngine.testKey(context)
-                                        geminiKeyStatus = error
-                                            ?: "المفتاح صالح ✅ الشات العادي سيعمل عبر Gemini مباشرة."
+                                        val error = OpenRouterEngine.testKey(context)
+                                        openRouterKeyStatus = error
+                                            ?: "المفتاح صالح ✅ ومحفوظ على جهازك (${OpenRouterEngine.maskedKey(context)}). التطبيق كله يعمل به."
                                     }
                                 },
-                                modifier = Modifier.weight(1f).testTag("settings_gemini_key_save")
+                                modifier = Modifier.weight(1f).testTag("settings_openrouter_key_save")
                             ) { Text("حفظ واختبار") }
                             TextButton(
                                 onClick = {
-                                    GeminiDirectEngine.clearKey(context)
-                                    geminiKeyInput = ""
-                                    geminiKeyStatus = "تم حذف المفتاح من التطبيق."
+                                    OpenRouterEngine.clearKey(context)
+                                    openRouterKeyInput = ""
+                                    openRouterKeyStatus = "تم حذف المفتاح من التطبيق بناءً على طلبك."
                                 },
-                                modifier = Modifier.testTag("settings_gemini_key_clear")
+                                modifier = Modifier.testTag("settings_openrouter_key_clear")
                             ) { Text("حذف") }
                         }
                         Text(
-                            text = geminiKeyStatus,
+                            text = "الشات العادي والمهام النصية والبحث والتفريغ ووضع أقصى درجة والصوت الأونلاين كلها بهذا المفتاح. المكالمة الصوتية الحية وتوليد الصور ما زالا على Firebase كما هما ويحتاجان إعداداته الحقيقية.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = openRouterKeyStatus,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

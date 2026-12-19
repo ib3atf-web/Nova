@@ -58,8 +58,18 @@ object OpenRouterAdultEngine {
 
     fun apiKey(context: Context): String = prefs(context).getString("key", "") ?: ""
     fun hasKey(context: Context): Boolean = apiKey(context).isNotBlank()
-    fun saveKey(context: Context, key: String) =
-        prefs(context).edit().putString("key", key.trim()).apply()
+    /** حفظ دائم محلي؛ الفراغ لا يمسح المفتاح المحفوظ أبدًا. */
+    fun saveKey(context: Context, key: String) {
+        val trimmed = key.trim()
+        if (trimmed.isNotBlank()) prefs(context).edit().putString("key", trimmed).apply()
+    }
+
+    /** المفتاح مقنّعًا للعرض، دون كشف قيمته. */
+    fun maskedKey(context: Context): String {
+        val k = apiKey(context)
+        if (k.isBlank()) return ""
+        return if (k.length <= 8) "••••••••" else k.take(4) + "••••••••" + k.takeLast(4)
+    }
 
     fun model(context: Context): String =
         prefs(context).getString("model", MODELS[0].id) ?: MODELS[0].id

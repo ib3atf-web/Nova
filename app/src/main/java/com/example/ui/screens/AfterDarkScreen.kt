@@ -719,7 +719,7 @@ fun AfterDarkScreen(
 private fun OpenRouterAdultSettingsCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var keyInput by remember { mutableStateOf(OpenRouterAdultEngine.apiKey(context)) }
+    var keyInput by remember { mutableStateOf("") }
     var selectedModel by remember { mutableStateOf(OpenRouterAdultEngine.model(context)) }
     var selectedVoice by remember { mutableStateOf(OpenRouterAdultEngine.voicePresetIndex(context)) }
     var voiceReply by remember { mutableStateOf(OpenRouterAdultEngine.voiceReplyEnabled(context)) }
@@ -738,7 +738,7 @@ private fun OpenRouterAdultSettingsCard() {
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            "يعمل فقط عند اختيار «المستوى الرابع – أقصى درجة». أدخل مفتاحك هنا داخل التطبيق فقط، ولا تشاركه في أي محادثة. الكلام والصوت الأونلاين يستهلكان رصيد OpenRouter.",
+            "نفس مفتاح OpenRouter المحفوظ على جهازك يعمل للتطبيق كله، ويظهر مقنّعًا ولا تحتاج إدخاله كل مرة. الكلام والصوت الأونلاين يستهلكان رصيد OpenRouter.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -746,7 +746,7 @@ private fun OpenRouterAdultSettingsCard() {
         OutlinedTextField(
             value = keyInput,
             onValueChange = { keyInput = it; status = null },
-            label = { Text("مفتاح OpenRouter") },
+            label = { Text(if (OpenRouterAdultEngine.hasKey(context)) "المفتاح المحفوظ ${OpenRouterAdultEngine.maskedKey(context)} — اتركه فارغًا للإبقاء عليه" else "مفتاح OpenRouter") },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("after_dark_openrouter_key")
@@ -865,6 +865,7 @@ private fun OpenRouterAdultSettingsCard() {
         Button(
             onClick = {
                 OpenRouterAdultEngine.saveKey(context, keyInput)
+                keyInput = ""
                 OpenRouterAdultEngine.saveModel(context, selectedModel)
                 OpenRouterAdultEngine.saveVoicePreset(context, selectedVoice)
                 OpenRouterAdultEngine.setPin(context, pinInput)

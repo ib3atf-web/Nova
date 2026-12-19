@@ -105,7 +105,7 @@ class GeminiTextEngine(
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
     private fun directContext(): android.content.Context? =
-        appContext?.takeIf { GeminiDirectEngine.hasKey(it) }
+        appContext?.takeIf { OpenRouterEngine.hasKey(it) }
 
     val novaFunctionDeclarations: List<FunctionDeclaration> = listOf(
         FunctionDeclaration(
@@ -371,9 +371,9 @@ class GeminiTextEngine(
             else -> 0.65f
         }
 
-        // إضافة: عند إدخال مفتاح Gemini داخل التطبيق يعمل الشات العادي عبر
-        // واجهة Gemini الرسمية مباشرة (بدون اعتماد على إعدادات Firebase)،
-        // وبدون مفتاح يبقى المسار الحالي كما هو.
+        // التطبيق كله على OpenRouter بمفتاح واحد محفوظ داخل التطبيق:
+        // الشات العادي وكل المهام النصية تعمل عبر OpenRouterEngine،
+        // وبدون مفتاح يبقى مسار Firebase الحالي كما هو.
         val directCtx = directContext()
         if (directCtx != null) {
             val historyPairs = history.mapNotNull { c ->
@@ -392,7 +392,7 @@ class GeminiTextEngine(
             val partialChannel = kotlinx.coroutines.channels.Channel<Result<String>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             val directJob = kotlinx.coroutines.CoroutineScope(currentCoroutineContext()).launch {
                 try {
-                    val reply = GeminiDirectEngine.streamReply(
+                    val reply = OpenRouterEngine.streamReply(
                         context = directCtx,
                         systemPrompt = systemPrompt,
                         history = historyPairs,
@@ -421,7 +421,7 @@ class GeminiTextEngine(
                         emit(
                             StreamChunkEvent.FirstToken(
                                 elapsedMs = (clockMs() - requestStartMs).coerceAtLeast(0L),
-                                modelName = GeminiDirectEngine.MODEL,
+                                modelName = OpenRouterEngine.modelName(directCtx),
                                 fallbackTriggered = false
                             )
                         )
@@ -435,7 +435,7 @@ class GeminiTextEngine(
                 StreamChunkEvent.Completed(
                     fullText = finalReply,
                     textCompleteMs = (clockMs() - requestStartMs).coerceAtLeast(0L),
-                    modelName = GeminiDirectEngine.MODEL,
+                    modelName = OpenRouterEngine.modelName(directCtx),
                     fallbackTriggered = false
                 )
             )
@@ -645,7 +645,7 @@ class GeminiTextEngine(
     ): Result<String> {
         directContext()?.let { ctx ->
             return try {
-                val text = GeminiDirectEngine.generate(
+                val text = OpenRouterEngine.generate(
                     ctx, null,
                     "Transcribe this voice recording verbatim in its spoken language (Arabic, English, or mixed) with proper punctuation. Output ONLY the clean transcription text with no commentary or quotes.",
                     audio = audioBytes to mimeType, maxTokens = 1024, temperature = 0.1f
@@ -701,7 +701,7 @@ class GeminiTextEngine(
         val fallback = getOrBuildModel(FALLBACK_MODEL, systemPrompt, toolMode = ActiveToolMode.NONE, maxTokens = 256, temperatureValue = temp)
         val prompt = NovaPersonaEngine.buildProactivePrompt(settings, memories)
         directContext()?.let { ctx ->
-            return GeminiDirectEngine.generate(ctx, systemPrompt, prompt, maxTokens = 256, temperature = temp)
+            return OpenRouterEngine.generate(ctx, systemPrompt, prompt, maxTokens = 256, temperature = temp)
         }
 
         return runWithFallback(primary, fallback) { model ->
@@ -717,7 +717,7 @@ class GeminiTextEngine(
     suspend fun generateQuickDiagnosticPing(): Pair<Boolean, Long> {
         val start = clockMs()
         directContext()?.let { ctx ->
-            val text = GeminiDirectEngine.generate(ctx, null, "Reply with only: NOVA OK", maxTokens = 32, temperature = 0f)
+            val text = OpenRouterEngine.generate(ctx, null, "Reply with only: NOVA OK", maxTokens = 32, temperature = 0f)
             return text.isNotBlank() to (clockMs() - start).coerceAtLeast(0L)
         }
         val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
@@ -749,9 +749,9 @@ class GeminiTextEngine(
         """.trimIndent()
         directContext()?.let { ctx ->
             return try {
-                val text = GeminiDirectEngine.generate(ctx, sys, prompt, maxTokens = 4096, temperature = 0.4f)
+                val text = OpenRouterEngine.generate(ctx, sys, prompt, maxTokens = 4096, temperature = 0.4f)
                 if (text.isBlank()) Result.failure(IllegalStateException("لم يُرجع البحث نتيجة نصية."))
-                else Result.success(GroundedResearchOutcome(text.trim(), emptyList(), GeminiDirectEngine.MODEL))
+                else Result.success(GroundedResearchOutcome(text.trim(), emptyList(), OpenRouterEngine.modelName(ctx)))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { Result.failure(e) }
         }
@@ -840,13 +840,13 @@ class GeminiTextEngine(
         )
         directContext()?.let { ctx ->
             return try {
-                val text = GeminiDirectEngine.generate(
+                val text = OpenRouterEngine.generate(
                     ctx, systemInstruction, prompt,
                     images = images.take(6), audio = videoAttachment,
                     maxTokens = 6144, temperature = 0.4f
                 )
                 if (text.isBlank()) Result.failure(IllegalStateException("لم يولّد النموذج مخرجات نصية لهذه المهمة."))
-                else Result.success(text.trim() to GeminiDirectEngine.MODEL)
+                else Result.success(text.trim() to OpenRouterEngine.modelName(ctx))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { Result.failure(e) }
         }
