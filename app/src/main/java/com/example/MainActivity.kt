@@ -58,6 +58,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.core.NovaPreferences
 import com.example.core.configureAppCheck
+import com.example.core.ensureFirebaseInitialized
 import com.example.data.authStateFlow
 import com.example.data.local.NovaDatabase
 import com.example.data.remote.FirestoreRepository
@@ -132,7 +133,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Mandatory App Check initialization before Firebase / ViewModel / Compose usage
+        // Mandatory App Check initialization before Firebase / ViewModel / Compose usage.
+        // Without a bundled google-services.json this installs a placeholder
+        // Firebase app and reports false, so startup never crashes and the UI
+        // below runs in local (guest) mode instead of the Google sign-in gate.
+        val firebaseConfigured = ensureFirebaseInitialized(this)
         configureAppCheck(this, intent)
         NotificationChannels.ensureCreated(this)
         enableEdgeToEdge()
@@ -143,8 +148,12 @@ class MainActivity : ComponentActivity() {
         val database = NovaDatabase.getInstance(applicationContext)
 
         setContent {
-            val currentUser by remember { Firebase.auth.authStateFlow() }
-                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val currentUser by remember {
+                runCatching { Firebase.auth.authStateFlow() }
+                    .getOrElse { kotlinx.coroutines.flow.flowOf(null) }
+            }.collectAsStateWithLifecycle(
+                initialValue = runCatching { Firebase.auth.currentUser }.getOrNull()
+            )
             val savedAccounts by preferences.savedAccountsFlow
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val settings by preferences.settingsFlow
@@ -189,7 +198,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val signedInUser = currentUser
-                        if (signedInUser == null) {
+                        // Local mode: no real Firebase config bundled, so Google
+                        // sign-in cannot work; enter as a local guest instead of
+                        // trapping the user on the auth screen (or crashing).
+                        val localGuestMode = !firebaseConfigured && signedInUser == null
+                        if (signedInUser == null && !localGuestMode) {
                             AuthScreen(
                                 savedAccounts = savedAccounts,
                                 onRemoveSavedAccount = { uid ->
@@ -200,9 +213,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         } else {
-                            val sessionKey = signedInUser.uid
-                            val isCloudAuth = true
-                            val userEmail = signedInUser.email
+                            val sessionKey = signedInUser?.uid ?: "guest_local"
+                            val isCloudAuth = signedInUser != null
+                            val userEmail = signedInUser?.email
 
                             key(sessionKey) {
                                 val appContext = LocalContext.current.applicationContext
@@ -278,7 +291,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSwitchToGuestMode = {
                                         scope.launch { preferences.setGuestMode(false) }
-                                        Firebase.auth.signOut()
+                                        runCatching { Firebase.auth.signOut() }
                                     },
                                     onSignedOutOrDeleted = {
                                         scope.launch { preferences.setGuestMode(false) }

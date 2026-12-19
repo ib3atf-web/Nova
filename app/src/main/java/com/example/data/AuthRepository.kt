@@ -54,7 +54,7 @@ object AuthController {
         onUnauthenticated: () -> Unit,
         scope: CoroutineScope
     ) {
-        if (Firebase.auth.currentUser != null) {
+        if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
             onAuthSuccess()
             return
         }
@@ -65,6 +65,11 @@ object AuthController {
         val clientId = try {
             context.getString(R.string.default_web_client_id)
         } catch (_: Exception) {
+            onUnauthenticated()
+            return
+        }
+        if (clientId.isBlank()) {
+            // No google-services.json bundled; auto sign-in cannot work.
             onUnauthenticated()
             return
         }
@@ -113,6 +118,10 @@ object AuthController {
             onAuthError("إعدادات Google Sign-In غير مكتملة (default_web_client_id مفقود).")
             return
         }
+        if (clientId.isBlank()) {
+            onAuthError("تسجيل الدخول عبر Google غير متاح في هذه النسخة (إعدادات Firebase غير مكتملة).")
+            return
+        }
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(signInOption)
@@ -156,6 +165,10 @@ object AuthController {
             context.getString(R.string.default_web_client_id)
         } catch (_: Exception) {
             onAuthError("إعدادات Google Sign-In غير مكتملة (default_web_client_id مفقود).")
+            return
+        }
+        if (clientId.isBlank()) {
+            onAuthError("تسجيل الدخول عبر Google غير متاح في هذه النسخة (إعدادات Firebase غير مكتملة).")
             return
         }
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
